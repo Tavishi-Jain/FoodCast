@@ -12,7 +12,7 @@ import numpy as np
 import plotly.graph_objects as go
 from utils.helpers import format_currency, kpi_card_html, page_header
 from utils.charts import donor_trend_chart, category_donut, BASE_LAYOUT, PRIMARY, SECONDARY, ALERT, MUTED, GRID
-from predict import preprocess_donations, predict_donor_churn, forecast_arima, aggregate_monthly
+from predict import preprocess_donations, predict_donor_churn
 
 
 def render():
@@ -64,10 +64,9 @@ def render():
     st.markdown("---")
 
     # ── Donor retention forecast ───────────────────
-    st.markdown("#### 📅 Donor Count Forecast (Next 12 Weeks)")
+    st.markdown("#### 📅 Donor Count Projection (Next 12 Weeks — Naive)")
 
     if "donors" in df.columns:
-        # [W4-FIX] ARIMA on actual donor counts, not scaled amounts
         donor_weekly = (
             df[["date", "donors"]]
             .copy()
@@ -79,7 +78,15 @@ def render():
         )
 
         if len(donor_weekly) >= 6:
-            fc_donors, _ = forecast_arima(donor_weekly, horizon=12, freq="W")
+            last_date = donor_weekly["date"].max()
+            fc_dates = pd.date_range(last_date, periods=13, freq="W")[1:]
+            last_count = float(donor_weekly["amount"].iloc[-1])
+            fc_donors = pd.DataFrame({
+                "date": fc_dates,
+                "forecast": np.repeat(last_count, 12),
+                "lower": np.repeat(last_count, 12),
+                "upper": np.repeat(last_count, 12),
+            })
 
             fig = go.Figure()
             fig.add_trace(go.Scatter(

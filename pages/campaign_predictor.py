@@ -16,8 +16,8 @@ from predict import preprocess_donations, predict_campaign_success
 
 
 def render():
-    page_header("🎯 Campaign Success Predictor",
-                "Random Forest model to forecast campaign outcomes before you launch")
+    page_header("🎯 Campaign Rules Demonstration",
+                "Synthetic-label directional exercise; not a calibrated campaign prediction")
 
     st.info(
         "ℹ️ **About this predictor:** The Random Forest model is trained on **synthetic data** — "

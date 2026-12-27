@@ -17,17 +17,14 @@ from predict import preprocess_donations, forecast_arima, forecast_prophet, fore
 
 
 MODEL_MAP = {
-    "ARIMA":   forecast_arima,
-    "Prophet": forecast_prophet,
     "XGBoost": forecast_xgboost,
-    "LSTM":    forecast_lstm,
 }
 
 FREQ_MAP = {"Weekly": "W", "Monthly": "ME", "Bi-weekly": "2W"}
 
 
 def render():
-    page_header("📈 Donation Forecast", "AI-powered time-series predictions with confidence intervals")
+    page_header("📈 Donation Forecast", "Causal-feature time-series predictions with explicit holdout evaluation")
 
     if "df" not in st.session_state:
         st.warning("⚠️ No data loaded. Go to **Upload Dashboard** first.")
@@ -42,11 +39,11 @@ def render():
                                help="Number of periods ahead to predict")
         freq_label = st.selectbox("Granularity", list(FREQ_MAP.keys()))
         freq       = FREQ_MAP[freq_label]
-        show_ci    = st.toggle("Show Confidence Interval", value=True)
         run_btn    = st.button("▶ Run Forecast", use_container_width=True)
 
     # [UX-1 FIX] Invalidate cache when controls change
-    cache_key  = f"{model_name}|{horizon}|{freq}"
+    data_signature = pd.util.hash_pandas_object(df, index=True).sum()
+    cache_key = f"{data_signature}|{model_name}|{horizon}|{freq}"
     cache_stale = st.session_state.get("forecast_cache_key") != cache_key
 
     if "forecast_df" not in st.session_state or run_btn or cache_stale:
@@ -61,11 +58,10 @@ def render():
     metrics = st.session_state["forecast_metrics"]
 
     # [C1-FIX] Banner for placeholder models
-    if model_name == "LSTM" or metrics.get("is_placeholder"):
+    if metrics.get("is_placeholder"):
         st.warning(
-            "⚠️ **LSTM is a statistical placeholder** (exponential smoothing + jitter). "
-            "Metrics are not shown. Connect a trained LSTM model in `predict.py → forecast_lstm()` "
-            "for real deep-learning results."
+            f"⚠️ **{model_name} could not be trained for this dataset.** "
+            "The displayed output is a clearly marked fallback, not a trained model."
         )
 
     # [W3-FIX] Banner if real model silently fell back
@@ -73,6 +69,11 @@ def render():
         st.warning(
             f"⚠️ **{model_name} model failed** and fell back to exponential smoothing. "
             f"Reason: `{metrics['fallback_reason']}`"
+        )
+    if metrics.get("artifact_status"):
+        st.caption(
+            f"Model training data: current dataset · {metrics.get('dataset_fingerprint', '')[:12]} "
+            f"· {metrics['artifact_status']}"
         )
 
     # ── Top KPIs ─────────────────────────────────
@@ -94,7 +95,7 @@ def render():
     st.markdown("<div style='height:20px'></div>", unsafe_allow_html=True)
 
     # ── Forecast chart ────────────────────────────
-    fc_plot = fc_df if show_ci else fc_df.drop(columns=["lower", "upper"], errors="ignore")
+    fc_plot = fc_df
     fig = donation_forecast_chart(df, fc_plot, f"{model_name} Donation Forecast — {freq_label}")
     st.plotly_chart(fig, use_container_width=True)
 

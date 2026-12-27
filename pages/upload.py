@@ -4,6 +4,7 @@ pages/upload.py — Upload Dashboard
 
 import streamlit as st
 import pandas as pd
+import numpy as np
 from utils.helpers import load_demo_data, summary_metrics, format_currency, kpi_card_html, page_header
 
 
@@ -86,10 +87,28 @@ def render():
                 df = df.rename(columns=rename_map)
 
                 df["date"] = pd.to_datetime(df["date"], errors="coerce")
-                df["amount"] = pd.to_numeric(
-                    df["amount"].astype(str).str.replace(r"[^\d.]", "", regex=True),
-                    errors="coerce"
-                )
+                amount_text = df["amount"].astype(str).str.strip()
+                negative = amount_text.str.match(r"^\(.*\)$")
+                amount_text = amount_text.str.replace(r"[^\d.\-]", "", regex=True)
+                df["amount"] = pd.to_numeric(amount_text, errors="coerce")
+                df.loc[negative, "amount"] = -df.loc[negative, "amount"].abs()
+
+                if donor_col != "(none)":
+                    df["donors"] = pd.to_numeric(
+                        df["donors"].astype(str).str.replace(r"[^\d.]", "", regex=True),
+                        errors="coerce"
+                    )
+                    donor_invalid = (
+                        df["donors"].isna()
+                        | ~np.isfinite(df["donors"])
+                        | (df["donors"] < 0)
+                    )
+                    if donor_invalid.any():
+                        st.warning(
+                            f"{int(donor_invalid.sum())} donor-count values were missing, "
+                            "non-numeric, or negative and will be excluded from donor calculations."
+                        )
+                        df.loc[donor_invalid, "donors"] = np.nan
 
                 before = len(df)
                 df = df.dropna(subset=["date", "amount"])
