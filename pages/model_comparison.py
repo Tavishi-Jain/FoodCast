@@ -20,29 +20,17 @@ FREQ_MAP = {"Weekly": "W", "Monthly": "ME", "Bi-weekly": "2W"}
 ROW_WARN_THRESHOLD = 5_000
 
 MODEL_INFO = {
-    "ARIMA": {
-        "icon": "📈", "color": PRIMARY,
-        "desc": "AutoRegressive Integrated Moving Average. Order auto-selected by AIC grid-search.",
-        "strength": "Interpretable, fast, great for short horizons",
-        "weakness": "Struggles with complex seasonality & non-linearity"
-    },
-    "Prophet": {
-        "icon": "🔮", "color": "#8250ff",
-        "desc": "Facebook's additive model with built-in seasonality, holidays, and trend changepoints.",
-        "strength": "Excellent seasonality + holiday detection",
-        "weakness": "Slower; may overfit with sparse data"
+    "Naive (last value)": {
+        "icon": "1️⃣", "color": PRIMARY,
+        "desc": "Repeats the last observed value for the forecast origin.",
+        "strength": "Transparent, fast, and a strong short-series baseline",
+        "weakness": "Does not capture trend or seasonality"
     },
     "XGBoost": {
         "icon": "⚡", "color": SECONDARY,
-        "desc": "Gradient-boosted tree model using lag features, rolling stats, and seasonal indicators.",
-        "strength": "Handles non-linear trends, very accurate",
-        "weakness": "Requires careful feature engineering"
-    },
-    "LSTM": {
-        "icon": "🧠", "color": ALERT,
-        "desc": "⚠️ Statistical placeholder — connect a trained LSTM artefact for real deep-learning results.",
-        "strength": "Framework-ready for real LSTM model drop-in",
-        "weakness": "Currently uses exponential-smoothing fallback — metrics not comparable"
+        "desc": "Gradient-boosted tree model using only causal lag and rolling features.",
+        "strength": "Can capture non-linear patterns",
+        "weakness": "Low-data risk, no calibrated interval guarantee"
     },
 }
 
@@ -74,9 +62,8 @@ def render():
         )
 
     st.info(
-        "ℹ️ **About these metrics:** ARIMA, Prophet, and XGBoost metrics are computed on a "
-        "hold-out test split (last 20% of data) — not on the training set. "
-        "**LSTM** is a statistical placeholder (exponential smoothing); its metrics are excluded from ranking."
+        "ℹ️ **About these metrics:** the last-value baseline uses rolling-origin backtesting. "
+        "XGBoost uses a chronological holdout with lag and rolling features that exclude the current target."
     )
 
     with st.sidebar:
@@ -86,10 +73,15 @@ def render():
         freq       = FREQ_MAP[freq_label]
         run_btn    = st.button("▶ Run All Models", use_container_width=True)
 
-    if "comparison_df" not in st.session_state or run_btn:
-        with st.spinner("Running ARIMA · Prophet · XGBoost · LSTM — this may take a moment…"):
+    data_signature = pd.util.hash_pandas_object(df, index=True).sum()
+    comparison_cache_key = f"{data_signature}|{horizon}|{freq}"
+    cache_stale = st.session_state.get("comparison_cache_key") != comparison_cache_key
+
+    if "comparison_df" not in st.session_state or run_btn or cache_stale:
+        with st.spinner("Running the naive baseline and causal-feature XGBoost…"):
             comp = compare_all_models(df, horizon=horizon, freq=freq)
             st.session_state["comparison_df"] = comp
+            st.session_state["comparison_cache_key"] = comparison_cache_key
 
     comp      = st.session_state["comparison_df"]
     best_rows = comp[comp["Best"] == True]
@@ -111,7 +103,7 @@ def render():
     <div style="font-size:2.8rem">{MODEL_INFO.get(best_row['Model'], {}).get('icon','🏆')}</div>
     <div>
       <div style="font-size:0.75rem;color:rgba(255,255,255,0.45);letter-spacing:0.1em;
-      text-transform:uppercase;margin-bottom:4px">Best Model (hold-out test set)</div>
+      text-transform:uppercase;margin-bottom:4px">Best Model (rolling-origin holdout)</div>
       <div style="font-size:1.5rem;font-weight:700;color:{model_color}">{best_row['Model']}</div>
       <div style="font-size:0.82rem;color:rgba(255,255,255,0.55);margin-top:4px">
         RMSE {format_currency(rmse_val)} · MAE {format_currency(mae_val)} · MAPE {mape_val:.1f}%

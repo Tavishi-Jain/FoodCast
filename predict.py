@@ -26,6 +26,23 @@ from typing import Tuple, Dict, Any, Optional
 import warnings
 warnings.filterwarnings("ignore")
 
+from forecasting import (
+    aggregate_donations,
+    ArtifactCompatibilityError,
+    build_causal_feature_row,
+    build_causal_features,
+    chronological_split,
+    chronological_three_way_split,
+    forecast_metrics,
+    dataset_fingerprint,
+    rolling_origin_naive,
+    rolling_origin_xgboost,
+    naive_forecast,
+    load_model_artifact,
+    CAUSAL_FEATURE_NAMES,
+    validate_donation_data,
+)
+
 
 # ── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -73,11 +90,6 @@ def aggregate_monthly(df: pd.DataFrame) -> pd.DataFrame:
     )
 
 
-def _train_test_split_ts(df: pd.DataFrame, test_frac: float = 0.2):
-    n     = len(df)
-    split = max(int(n * (1 - test_frac)), n - 1)
-    return df.iloc[:split].copy(), df.iloc[split:].copy()
-
 
 # ── ARIMA ────────────────────────────────────────────────────────────────────
 
@@ -108,55 +120,36 @@ def forecast_arima(
     horizon: int = 12,
     freq: str = "W"
 ) -> Tuple[pd.DataFrame, Dict]:
+    periodic = aggregate_donations(df, freq)
     try:
         from statsmodels.tsa.arima.model import ARIMA
+    except ImportError as exc:
+        dates = pd.date_range(periodic["date"].max(), periods=horizon + 1, freq=freq)[1:]
+        forecast_df = pd.DataFrame({"date": dates, "forecast": np.repeat(periodic["amount"].iloc[-1], horizon),
+                                    "lower": np.repeat(periodic["amount"].iloc[-1], horizon),
+                                    "upper": np.repeat(periodic["amount"].iloc[-1], horizon),
+                                    "model": "ARIMA"})
+        metrics = {"RMSE": np.nan, "MAE": np.nan, "MAPE": np.nan, "model": "ARIMA",
+                   "eval": "unavailable", "is_placeholder": True, "fallback_reason": str(exc)}
+        return forecast_df, metrics
 
-        train, test = _train_test_split_ts(df)
-
-        series_full  = df.set_index("date")["amount"].asfreq(freq, method="ffill")
-        series_train = train.set_index("date")["amount"].asfreq(freq, method="ffill")
-
-        order = _select_arima_order(series_train)
-
-        model_train = ARIMA(series_train, order=order).fit()
-        test_steps  = max(len(test), 1)
-        test_pred   = model_train.get_forecast(steps=test_steps).predicted_mean
-        test_actual = test["amount"].values[:len(test_pred)]
-
-        rmse = float(np.sqrt(np.mean((test_actual - test_pred.values[:len(test_actual)]) ** 2)))
-        mae  = float(np.mean(np.abs(test_actual - test_pred.values[:len(test_actual)])))
-        mape = float(np.mean(np.abs((test_actual - test_pred.values[:len(test_actual)]) /
-                                    (test_actual + 1e-9))) * 100)
-
-        model_full = ARIMA(series_full, order=order).fit()
-        pred = model_full.get_forecast(steps=horizon)
-        fc   = pred.predicted_mean
-        ci   = pred.conf_int(alpha=0.2)
-
-        last_date = df["date"].max()
-        dates     = pd.date_range(last_date, periods=horizon + 1, freq=freq)[1:]
-
-        forecast_df = pd.DataFrame({
-            "date":     dates,
-            "forecast": fc.values,
-            "lower":    ci.iloc[:, 0].values,
-            "upper":    ci.iloc[:, 1].values,
-            "model":    "ARIMA"
-        })
-        metrics = {
-            "RMSE": rmse, "MAE": mae, "MAPE": mape,
-            "model": "ARIMA",
-            "order": str(order),
-            "eval": "hold-out test split",
-            "is_placeholder": False,
-        }
-
-    except Exception as exc:
-        forecast_df, metrics = _fallback_forecast(df, horizon, freq, "ARIMA")
-        metrics["fallback_reason"] = str(exc)
-        metrics["is_placeholder"] = True
-
-    return forecast_df, metrics
+    train, test = chronological_split(periodic)
+    series = pd.Series(train["amount"].to_numpy(), index=pd.DatetimeIndex(train["date"]))
+    order = _select_arima_order(series)
+    fitted = ARIMA(series, order=order).fit()
+    test_pred = fitted.get_forecast(steps=len(test)).predicted_mean
+    metric_values = forecast_metrics(test["amount"], test_pred.to_numpy())
+    full = pd.concat([train["amount"], test["amount"]], ignore_index=True)
+    full_series = pd.Series(full.to_numpy(), index=pd.DatetimeIndex(periodic["date"]))
+    full_fitted = ARIMA(full_series, order=order).fit()
+    future = full_fitted.get_forecast(steps=horizon)
+    ci = future.conf_int(alpha=0.20)
+    dates = pd.date_range(periodic["date"].max(), periods=horizon + 1, freq=freq)[1:]
+    forecast_df = pd.DataFrame({"date": dates, "forecast": future.predicted_mean.to_numpy(),
+                                "lower": ci.iloc[:, 0].to_numpy(), "upper": ci.iloc[:, 1].to_numpy(),
+                                "model": "ARIMA"})
+    return forecast_df, {**metric_values, "model": "ARIMA", "order": str(order),
+                         "eval": "chronological holdout", "is_placeholder": False}
 
 
 # ── Prophet ──────────────────────────────────────────────────────────────────
@@ -166,75 +159,46 @@ def forecast_prophet(
     horizon: int = 12,
     freq: str = "W"
 ) -> Tuple[pd.DataFrame, Dict]:
+    periodic = aggregate_donations(df, freq)
     try:
-        from prophet import Prophet  # type: ignore
+        from prophet import Prophet
+    except ImportError as exc:
+        dates = pd.date_range(periodic["date"].max(), periods=horizon + 1, freq=freq)[1:]
+        forecast_df = pd.DataFrame({"date": dates, "forecast": np.repeat(periodic["amount"].iloc[-1], horizon),
+                                    "lower": np.repeat(periodic["amount"].iloc[-1], horizon),
+                                    "upper": np.repeat(periodic["amount"].iloc[-1], horizon),
+                                    "model": "Prophet"})
+        metrics = {"RMSE": np.nan, "MAE": np.nan, "MAPE": np.nan, "model": "Prophet",
+                   "eval": "unavailable", "is_placeholder": True, "fallback_reason": str(exc)}
+        return forecast_df, metrics
 
-        train, test = _train_test_split_ts(df)
+    train, test = chronological_split(periodic)
 
-        def _fit_prophet(sub: pd.DataFrame):
-            pdf = sub.rename(columns={"date": "ds", "amount": "y"})[["ds", "y"]]
-            m = Prophet(
-                weekly_seasonality=True,
-                yearly_seasonality=True,
-                interval_width=0.80,
-                changepoint_prior_scale=0.15
-            )
-            m.add_country_holidays(country_name="IN")
-            m.fit(pdf)
-            return m, pdf
+    def fit(subset):
+        pdf = subset.rename(columns={"date": "ds", "amount": "y"})[["ds", "y"]]
+        model = Prophet(weekly_seasonality=(freq != "ME"), yearly_seasonality=False,
+                        interval_width=0.80)
+        model.fit(pdf)
+        return model
 
-        m_train, pdf_train = _fit_prophet(train)
-        future_test = m_train.make_future_dataframe(periods=len(test), freq=freq)
-        fc_test     = m_train.predict(future_test).tail(len(test))
-        test_actual = test["amount"].values[:len(fc_test)]
-        test_pred   = fc_test["yhat"].values[:len(test_actual)]
+    train_model = fit(train)
+    test_future = train_model.make_future_dataframe(periods=len(test), freq=freq)
+    test_pred = train_model.predict(test_future).tail(len(test))
+    metric_values = forecast_metrics(test["amount"], test_pred["yhat"].to_numpy())
 
-        rmse = float(np.sqrt(np.mean((test_actual - test_pred) ** 2)))
-        mae  = float(np.mean(np.abs(test_actual - test_pred)))
-        mape = float(np.mean(np.abs((test_actual - test_pred) / (test_actual + 1e-9))) * 100)
-
-        m_full, _ = _fit_prophet(df)
-        future    = m_full.make_future_dataframe(periods=horizon, freq=freq)
-        forecast  = m_full.predict(future)
-        fc_tail   = forecast.tail(horizon)
-
-        forecast_df = pd.DataFrame({
-            "date":     pd.to_datetime(fc_tail["ds"]),
-            "forecast": fc_tail["yhat"].values,
-            "lower":    fc_tail["yhat_lower"].values,
-            "upper":    fc_tail["yhat_upper"].values,
-            "model":    "Prophet"
-        })
-        metrics = {
-            "RMSE": rmse, "MAE": mae, "MAPE": mape,
-            "model": "Prophet",
-            "eval": "hold-out test split",
-            "is_placeholder": False,
-        }
-
-    except Exception as exc:
-        forecast_df, metrics = _fallback_forecast(df, horizon, freq, "Prophet")
-        metrics["fallback_reason"] = str(exc)
-        metrics["is_placeholder"] = True
-
-    return forecast_df, metrics
+    full_model = fit(periodic)
+    future = full_model.make_future_dataframe(periods=horizon, freq=freq)
+    tail = full_model.predict(future).tail(horizon)
+    forecast_df = pd.DataFrame({"date": pd.to_datetime(tail["ds"]),
+                                "forecast": tail["yhat"].to_numpy(),
+                                "lower": tail["yhat_lower"].to_numpy(),
+                                "upper": tail["yhat_upper"].to_numpy(),
+                                "model": "Prophet"})
+    return forecast_df, {**metric_values, "model": "Prophet",
+                         "eval": "chronological holdout", "is_placeholder": False}
 
 
 # ── XGBoost ──────────────────────────────────────────────────────────────────
-
-def _build_xgb_features(df2: pd.DataFrame) -> pd.DataFrame:
-    df2 = df2.copy()
-    df2["t"]        = np.arange(len(df2))
-    df2["month"]    = df2["date"].dt.month
-    df2["quarter"]  = df2["date"].dt.quarter
-    df2["lag1"]     = df2["amount"].shift(1).bfill()
-    df2["lag4"]     = df2["amount"].shift(4).bfill()
-    df2["roll4"]    = df2["amount"].rolling(4, min_periods=1).mean()
-    df2["festival"] = df2["month"].isin([10, 11, 12, 3]).astype(int)
-    return df2
-
-
-_XGB_FEATURES = ["t", "month", "quarter", "lag1", "lag4", "roll4", "festival"]
 
 
 def forecast_xgboost(
@@ -242,66 +206,74 @@ def forecast_xgboost(
     horizon: int = 12,
     freq: str = "W"
 ) -> Tuple[pd.DataFrame, Dict]:
+    if horizon < 1:
+        raise ValueError("Forecast horizon must be at least 1")
     try:
         from xgboost import XGBRegressor
-        from sklearn.metrics import mean_squared_error, mean_absolute_error
 
-        df2  = _build_xgb_features(df)
-        X, y = df2[_XGB_FEATURES], df2["amount"]
+        clean = validate_donation_data(df)
+        periodic = aggregate_donations(clean, freq)
+        current_fingerprint = dataset_fingerprint(clean, freq)
+        train, validation, holdout = chronological_three_way_split(periodic)
+        development = pd.concat([train, validation], ignore_index=True)
+        initial_holdout_origin = len(train) + len(validation)
 
-        split = max(int(len(df2) * 0.8), 1)
-        X_tr, X_te = X.iloc[:split], X.iloc[split:]
-        y_tr, y_te = y.iloc[:split], y.iloc[split:]
-
-        model = XGBRegressor(
-            n_estimators=200, learning_rate=0.08,
-            max_depth=4, subsample=0.8,
-            random_state=42, verbosity=0
+        metric_values = rolling_origin_xgboost(
+            periodic,
+            horizon=horizon,
+            initial_train_size=initial_holdout_origin,
+            freq=freq,
         )
-        model.fit(X_tr, y_tr)
+        if "fold_count" in metric_values:
+            metric_values.pop("fold_count")
 
-        y_pred_te = model.predict(X_te)
-        rmse = float(np.sqrt(mean_squared_error(y_te, y_pred_te)))
-        mae  = float(mean_absolute_error(y_te, y_pred_te))
-        mape = float(np.mean(np.abs((y_te.values - y_pred_te) / (y_te.values + 1e-9))) * 100)
+        X_development, y_development = build_causal_features(
+            development["amount"],
+            development["date"],
+        )
+        model = None
+        artifact_status = "trained for current dataset"
+        try:
+            artifact_model, artifact_metadata = load_model_artifact(
+                expected_dataset_fingerprint=current_fingerprint,
+                expected_frequency=freq,
+                expected_horizon=horizon,
+            )
+            model = artifact_model
+            artifact_status = "loaded compatible artifact for current dataset"
+        except FileNotFoundError:
+            model = None
+        except ArtifactCompatibilityError as exc:
+            model = None
+            artifact_status = f"rejected incompatible artifact; trained for current dataset ({exc})"
+        if model is None:
+            model = XGBRegressor(n_estimators=100, learning_rate=0.08, max_depth=3,
+                                 subsample=0.8, random_state=42, verbosity=0)
+            model.fit(X_development, y_development)
 
-        model.fit(X, y)
-
-        history_amounts = list(df["amount"].values)
-        last_t    = int(df2["t"].iloc[-1])
-        last_date = df["date"].max()
-        dates     = pd.date_range(last_date, periods=horizon + 1, freq=freq)[1:]
-
+        history_amounts = list(periodic["amount"].astype(float).values)
+        last_t = int(len(history_amounts) - 1)
+        last_date = periodic["date"].max()
+        dates = pd.date_range(last_date, periods=horizon + 1, freq=freq)[1:]
         preds = []
-        for i, d in enumerate(dates):
-            t_new = last_t + i + 1
-            month = d.month
-            qtr   = (month - 1) // 3 + 1
-            fest  = 1 if month in [10, 11, 12, 3] else 0
-            lag1  = history_amounts[-1]
-            lag4  = history_amounts[-4] if len(history_amounts) >= 4 else history_amounts[0]
-            roll4 = float(np.mean(history_amounts[-4:]))
-
-            row      = pd.DataFrame([[t_new, month, qtr, lag1, lag4, roll4, fest]],
-                                    columns=_XGB_FEATURES)
-            pred_val = float(max(model.predict(row)[0], 0))
-            preds.append(pred_val)
-            history_amounts.append(pred_val)
-
-        noise_std = float(np.std(y.values - model.predict(X)) * 0.5)
-        preds_arr = np.array(preds)
+        for i in range(horizon):
+            row = build_causal_feature_row(history_amounts, dates[i], origin_time=last_t + i + 1)
+            pred_value = float(max(model.predict(row)[0], 0))
+            preds.append(pred_value)
+            history_amounts.append(pred_value)
+        preds_arr = np.asarray(preds)
 
         forecast_df = pd.DataFrame({
             "date":     dates,
             "forecast": np.maximum(preds_arr, 0),
-            "lower":    np.maximum(preds_arr - 1.64 * noise_std, 0),
-            "upper":    preds_arr + 1.64 * noise_std,
             "model":    "XGBoost"
         })
         metrics = {
-            "RMSE": rmse, "MAE": mae, "MAPE": mape,
+            **metric_values,
             "model": "XGBoost",
-            "eval": "hold-out test split",
+            "eval": f"rolling-origin holdout; horizon={horizon}; train/validation/holdout={len(train)}/{len(validation)}/{len(holdout)}",
+            "dataset_fingerprint": current_fingerprint,
+            "artifact_status": artifact_status,
             "is_placeholder": False,
         }
 
@@ -523,23 +495,31 @@ def analyze_seasonal_spikes(df: pd.DataFrame) -> Dict[str, Any]:
 # ── Model comparison ──────────────────────────────────────────────────────────
 
 def compare_all_models(df: pd.DataFrame, horizon: int = 12, freq: str = "W") -> pd.DataFrame:
+    if horizon < 1:
+        raise ValueError("Forecast horizon must be at least 1")
     results = []
-    for fn, name in [
-        (forecast_arima,   "ARIMA"),
-        (forecast_prophet, "Prophet"),
-        (forecast_xgboost, "XGBoost"),
-        (forecast_lstm,    "LSTM"),
-    ]:
-        _, metrics = fn(df, horizon, freq)
-        results.append({
-            "Model":          name,
-            "RMSE":           metrics.get("RMSE", float("nan")),
-            "MAE":            metrics.get("MAE",  float("nan")),
-            "MAPE":           metrics.get("MAPE", float("nan")),
-            "Is Placeholder": metrics.get("is_placeholder", False),
-            "Eval Method":    metrics.get("eval", "unknown"),
-            "Fallback":       "fallback_reason" in metrics,
-        })
+    periodic = aggregate_donations(df, freq)
+    train, validation, holdout = chronological_three_way_split(periodic)
+    holdout_origin = len(train) + len(validation)
+    naive_metrics = rolling_origin_naive(
+        periodic,
+        horizon=horizon,
+        initial_train_size=holdout_origin,
+    )
+    results.append({
+        "Model": "Naive (last value)", "RMSE": naive_metrics["RMSE"],
+        "MAE": naive_metrics["MAE"], "MAPE": naive_metrics["MAPE"],
+        "Is Placeholder": False, "Eval Method": "chronological holdout",
+        "Fallback": False,
+    })
+    _, metrics = forecast_xgboost(periodic, horizon=horizon, freq=freq)
+    results.append({
+        "Model": "XGBoost", "RMSE": metrics.get("RMSE", float("nan")),
+        "MAE": metrics.get("MAE", float("nan")), "MAPE": metrics.get("MAPE", float("nan")),
+        "Is Placeholder": metrics.get("is_placeholder", False),
+        "Eval Method": metrics.get("eval", "unknown"),
+        "Fallback": "fallback_reason" in metrics,
+    })
 
     comparison = pd.DataFrame(results)
 

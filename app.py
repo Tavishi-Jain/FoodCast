@@ -149,7 +149,7 @@ with st.sidebar:
     st.markdown("---")
     st.markdown("""
     <div style="font-size:0.7rem;color:rgba(255,255,255,0.28);line-height:1.7">
-      <div>Models: ARIMA · Prophet · XGBoost · LSTM · RF</div>
+      <div>Models: Naive baseline · Causal XGBoost · illustrative heuristics</div>
       <div style="margin-top:4px">v1.0.0 · Built for NGOs &amp; CSR Teams</div>
     </div>
     """, unsafe_allow_html=True)
@@ -204,8 +204,8 @@ def _render_landing():
     st.markdown("""
     <div class="stats-strip">
       <div>
-        <div class="stat-num" style="color:#00C897">5</div>
-        <div class="stat-label">ML Models</div>
+        <div class="stat-num" style="color:#00C897">1</div>
+        <div class="stat-label">ML Forecast Model</div>
       </div>
       <div>
         <div class="stat-num" style="color:#FFC857">7</div>
@@ -216,8 +216,8 @@ def _render_landing():
         <div class="stat-label">Forecast Horizon</div>
       </div>
       <div>
-        <div class="stat-num" style="color:#FFC857">100%</div>
-        <div class="stat-label">Open Source</div>
+        <div class="stat-num" style="color:#FFC857">3</div>
+        <div class="stat-label">Core Evaluation Paths</div>
       </div>
     </div>
     """, unsafe_allow_html=True)
@@ -234,12 +234,12 @@ def _render_landing():
 
     # FEATURE CARDS — wrapped in a single div so nth-child stagger works
     features = [
-        ("📈", "Donation Forecasting",   "ARIMA, Prophet, XGBoost & LSTM models predict weekly/monthly donation volumes with confidence intervals."),
+        ("📈", "Donation Forecasting",   "Chronological baselines and XGBoost forecasts use explicitly documented lag features and holdouts."),
         ("🚨", "Drought Alert System",   "Automatic Z-score detection flags donation dry spells before they hurt your campaigns."),
         ("🎉", "Seasonal Intelligence",  "Festival spike detection & campaign calendar to maximise ROI during Diwali, Christmas, Holi & more."),
-        ("👥", "Donor Churn Prediction", "Identify at-risk donors before they lapse — retention forecasting with personalised outreach triggers."),
-        ("🎯", "Campaign Predictor",     "Random Forest model scores your campaign setup before launch — budget, timing, duration & more."),
-        ("🏆", "Model Benchmarking",     "Compare RMSE, MAE & MAPE across all models. Always deploy the best-performing algorithm."),
+        ("👥", "Donor Count Trends",     "Aggregate count heuristics are clearly labelled and are not trained donor-churn predictions."),
+        ("🎯", "Campaign Rules Demo",     "A clearly disclosed synthetic-label exercise for directional campaign experimentation."),
+        ("🏆", "Model Benchmarking",     "Compare a naive baseline and leakage-aware XGBoost using equivalent chronology."),
     ]
 
     cols = st.columns(3)
@@ -264,16 +264,13 @@ def _render_landing():
       </h2>
       <p style="color:rgba(255,255,255,0.55);max-width:520px;margin:0 auto 28px;
                 font-size:0.92rem;line-height:1.7">
-        Five production-grade time-series models — ARIMA, ETS, Prophet, XGBoost, and LSTM —
-        benchmarked on real NGO donation patterns. Best model: XGBoost at
-        <strong style="color:#00C897">13.81% MAPE</strong>.
+        FoodCast provides a transparent time-series baseline and a causal-feature XGBoost experiment.
+        Results are evaluated only on chronological holdout data and should not be presented as
+        validated NGO performance until reproduced on representative labeled observations.
       </p>
       <div style="display:flex;justify-content:center;gap:10px;flex-wrap:wrap">
-        <span class="metric-pill">ARIMA</span>
-        <span class="metric-pill">Prophet</span>
+        <span class="metric-pill">Naive Baseline</span>
         <span class="metric-pill">XGBoost</span>
-        <span class="metric-pill">LSTM</span>
-        <span class="metric-pill">Random Forest</span>
       </div>
       <p style="color:rgba(255,255,255,0.2);font-size:0.68rem;margin:24px 0 0;
                 letter-spacing:0.06em;text-transform:uppercase">
@@ -327,7 +324,7 @@ def _render_landing():
         <div style="font-size:1.5rem;min-width:36px">💻</div>
         <div>
           <div style="font-weight:700;font-size:0.92rem">Crowdfunding Platforms</div>
-          <div style="font-size:0.8rem;color:rgba(255,255,255,0.5);margin-top:2px">Integrate FoodCast APIs to power smart campaign recommendations</div>
+          <div style="font-size:0.8rem;color:rgba(255,255,255,0.5);margin-top:2px">Use transparent forecasts to support local campaign planning</div>
         </div>
       </div>
     </div>
@@ -352,4 +349,3 @@ elif page_key == "seasonal":           seasonal.render()
 elif page_key == "drought_alert":      drought_alert.render()
 elif page_key == "campaign_predictor": campaign_predictor.render()
 elif page_key == "model_comparison":   model_comparison.render()
-
