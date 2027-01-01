@@ -206,6 +206,17 @@ def test_xgboost_forecasts_biweekly_and_monthly_demo_data(freq):
     assert metrics["eval"].startswith("rolling-origin holdout")
 
 
+def test_model_comparison_keeps_naive_baseline_next_to_xgboost():
+    from predict import compare_all_models
+
+    demo = pd.read_csv("data/sample_donations.csv", parse_dates=["date"])
+    comparison = compare_all_models(demo, horizon=4, freq="W")
+
+    assert comparison["Model"].tolist() == ["Naive (last value)", "XGBoost"]
+    assert comparison["Fallback"].tolist() == [False, False]
+    assert comparison["RMSE"].notna().all()
+
+
 def test_artifact_save_load_and_prediction_compatibility():
     df = _series(30)
     with tempfile.TemporaryDirectory() as temp_dir:
