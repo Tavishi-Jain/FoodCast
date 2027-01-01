@@ -181,6 +181,16 @@ def test_xgboost_rolling_origin_matches_identical_horizon():
     assert metrics["fold_count"] == 10
 
 
+def test_default_forecast_horizon_is_evaluable_on_demo_length_history():
+    from pages.forecast import DEFAULT_FORECAST_HORIZON
+    from predict import forecast_xgboost
+
+    _, metrics = forecast_xgboost(_series(74), horizon=DEFAULT_FORECAST_HORIZON, freq="W")
+
+    assert metrics["is_placeholder"] is False
+    assert metrics["eval"].startswith("rolling-origin holdout")
+
+
 def test_artifact_save_load_and_prediction_compatibility():
     df = _series(30)
     with tempfile.TemporaryDirectory() as temp_dir:

@@ -21,6 +21,7 @@ MODEL_MAP = {
 }
 
 FREQ_MAP = {"Weekly": "W", "Monthly": "ME", "Bi-weekly": "2W"}
+DEFAULT_FORECAST_HORIZON = 4
 
 
 def render():
@@ -35,8 +36,13 @@ def render():
     with st.sidebar:
         st.markdown("### ⚙️ Forecast Settings")
         model_name = st.selectbox("Model", list(MODEL_MAP.keys()))
-        horizon    = st.slider("Forecast Horizon", 4, 52, 16, 1,
+        horizon    = st.slider("Forecast Horizon", 4, 52, DEFAULT_FORECAST_HORIZON, 1,
                                help="Number of periods ahead to predict")
+        st.caption(
+            "Default: 4 periods. The bundled demo history is too short to evaluate "
+            "a 16-period forecast at every granularity; longer horizons need more "
+            "holdout observations."
+        )
         freq_label = st.selectbox("Granularity", list(FREQ_MAP.keys()))
         freq       = FREQ_MAP[freq_label]
         run_btn    = st.button("▶ Run Forecast", use_container_width=True)
