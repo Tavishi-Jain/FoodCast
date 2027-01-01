@@ -58,10 +58,9 @@ def aggregate_donations(df: pd.DataFrame, freq: str) -> pd.DataFrame:
     aggregate = {"amount": "sum"}
     if "donors" in clean.columns:
         aggregate["donors"] = "sum"
-    source_dates = set(clean.set_index("date").index.to_period(rule).unique())
-    series = clean.set_index("date").resample(rule).agg(aggregate)
-    periods = series.index.to_period(rule)
-    missing_mask = ~periods.isin(source_dates)
+    resampler = clean.set_index("date").resample(rule)
+    series = resampler.agg(aggregate)
+    missing_mask = resampler.size().eq(0).to_numpy()
     series["observation_missing"] = missing_mask
     series.loc[missing_mask, "amount"] = np.nan
     return series.reset_index()

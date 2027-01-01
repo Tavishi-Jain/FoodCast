@@ -191,6 +191,21 @@ def test_default_forecast_horizon_is_evaluable_on_demo_length_history():
     assert metrics["eval"].startswith("rolling-origin holdout")
 
 
+@pytest.mark.parametrize("freq", ["2W", "ME"])
+def test_xgboost_forecasts_biweekly_and_monthly_demo_data(freq):
+    from predict import forecast_xgboost
+
+    demo = pd.read_csv("data/sample_donations.csv", parse_dates=["date"])
+    periodic = aggregate_donations(demo, freq)
+    assert not periodic["observation_missing"].any()
+
+    forecast, metrics = forecast_xgboost(demo, horizon=4, freq=freq)
+
+    assert len(forecast) == 4
+    assert metrics["is_placeholder"] is False
+    assert metrics["eval"].startswith("rolling-origin holdout")
+
+
 def test_artifact_save_load_and_prediction_compatibility():
     df = _series(30)
     with tempfile.TemporaryDirectory() as temp_dir:
