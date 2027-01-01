@@ -181,11 +181,12 @@ def test_xgboost_rolling_origin_matches_identical_horizon():
     assert metrics["fold_count"] == 10
 
 
-def test_default_forecast_horizon_is_evaluable_on_demo_length_history():
+def test_default_forecast_horizon_is_evaluable_on_bundled_data():
     from pages.forecast import DEFAULT_FORECAST_HORIZON
     from predict import forecast_xgboost
 
-    _, metrics = forecast_xgboost(_series(74), horizon=DEFAULT_FORECAST_HORIZON, freq="W")
+    demo = pd.read_csv("data/sample_donations.csv", parse_dates=["date"])
+    _, metrics = forecast_xgboost(demo, horizon=DEFAULT_FORECAST_HORIZON, freq="W")
 
     assert metrics["is_placeholder"] is False
     assert metrics["eval"].startswith("rolling-origin holdout")

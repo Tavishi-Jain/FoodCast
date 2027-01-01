@@ -128,7 +128,7 @@ def render():
 
     st.markdown("<div style='height:20px'></div>", unsafe_allow_html=True)
 
-    _render_ai_insights(df, fc_df, growth)
+    _render_ai_insights(fc_df, growth)
 
     st.markdown("---")
 
@@ -158,7 +158,7 @@ def render():
         )
 
 
-def _render_ai_insights(df, fc_df, growth):
+def _render_ai_insights(fc_df, growth):
     peak_month = fc_df.loc[fc_df["forecast"].idxmax(), "date"].strftime("%B %Y")
     low_month  = fc_df.loc[fc_df["forecast"].idxmin(), "date"].strftime("%B %Y")
     trend_dir  = "upward 📈" if growth > 0 else "downward 📉"
@@ -167,12 +167,12 @@ def _render_ai_insights(df, fc_df, growth):
         f"The model predicts an overall **{abs(growth):.1f}% {trend_dir}** trend vs historical averages.",
         f"**Peak donation period** is forecast for **{peak_month}** — consider launching major campaigns before this window.",
         f"**Lowest activity** expected around **{low_month}** — prepare donor re-engagement strategies in advance.",
-        f"Historical average donation is **{format_currency(df['amount'].mean())} / period** — forecast aligns within expected seasonality.",
+        "Compare this forecast with the naive baseline in **Model Comparison** before using it for planning.",
     ]
 
     st.markdown("""
     <div class="glass-card">
-    <div style="font-size:1rem;font-weight:700;margin-bottom:14px">🤖 AI-Generated Insights</div>
+    <div style="font-size:1rem;font-weight:700;margin-bottom:14px">Forecast Summary</div>
     """, unsafe_allow_html=True)
     for ins in insights:
         st.markdown(f"→ {ins}")

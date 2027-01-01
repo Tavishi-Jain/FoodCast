@@ -15,7 +15,7 @@ def _run_page(target, data=None):
     if data is not None:
         app.session_state["df"] = data
     app.session_state["nav_radio"] = target
-    app.run()
+    app.run(timeout=30)
     assert not app.exception
     return app
 
@@ -36,6 +36,13 @@ def test_rule_based_pages_disclose_their_method():
 def test_campaign_page_discloses_synthetic_training_data():
     app = _run_page("🎯 Campaign Predictor")
     assert any("synthetic data" in message.value.lower() for message in app.info)
+
+
+def test_forecast_summary_does_not_claim_to_be_ai_generated():
+    app = _run_page("📈 Donation Forecast", _demo_data())
+
+    assert any("Forecast Summary" in element.value for element in app.markdown)
+    assert not any("AI-Generated Insights" in element.value for element in app.markdown)
 
 
 def test_preprocessing_does_not_invent_missing_source_columns():
