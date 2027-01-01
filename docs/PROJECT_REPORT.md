@@ -87,6 +87,7 @@ For the runtime check, request `http://localhost:8765/_stcore/health` while the 
 ## Known limitations and failure cases
 
 - **Low-history donor estimate:** `predict_donor_churn` returns 15% churn and 85% retention when fewer than three monthly buckets exist, despite labeling the method insufficient for estimation. A local reproduction with ten daily records in one month returned those numeric estimates and zero at-risk donors. The displayed values are not estimated from adequate history.
+- **Donor-count aggregation:** `aggregate_monthly` applies `nunique` to the `donors` column. In the bundled CSV, that column contains row-level numeric counts, so monthly aggregation counts distinct count values rather than summing counts or tracking donor identities. The churn heuristic then uses this derived series; its result may not represent donor churn.
 - **Campaign fallback identity:** `predict_campaign_success` catches any exception and computes a deterministic heuristic, but its result still identifies the model as “Random Forest.” A failure can therefore be presented under the wrong method name.
 - **Forecast fallback:** `forecast_xgboost` catches errors and substitutes an exponential-smoothing-style fallback. The forecast page displays a fallback warning, but the returned forecast is not an XGBoost result.
 - **Thin evaluation evidence:** the bundled monthly holdout has only one four-period rolling origin and the bi-weekly holdout has four, as previously documented in the README. Such small counts are not reliable evidence of generalization.
