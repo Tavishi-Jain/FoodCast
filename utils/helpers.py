@@ -141,8 +141,8 @@ def summary_metrics(df: pd.DataFrame) -> dict:
 
     total = df2["amount"].sum()
     avg_weekly = df2.groupby(pd.Grouper(key="date", freq="W"))["amount"].sum().mean()
-    total_donors = df2["donors"].sum() if "donors" in df2.columns else len(df2) * 35
-    avg_donation = total / max(total_donors, 1)
+    total_donors = df2["donors"].sum() if "donors" in df2.columns else None
+    avg_donation = total / max(total_donors, 1) if total_donors is not None else None
     peak_amount = df2["amount"].max()
     peak_date = df2.loc[df2["amount"].idxmax(), "date"]
 

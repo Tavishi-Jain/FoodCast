@@ -163,13 +163,14 @@ def _render_landing():
     <div class="hero-wrap">
       <span class="hero-badge">🌱 AI-Powered Social Impact Analytics</span>
       <h1 class="hero-title">
-        Predict.<br>
-        <span class="accent-green">Plan.</span><br>
-        <span class="accent-amber">Maximise Impact.</span>
+        Forecast.<br>
+        <span class="accent-green">Explore.</span><br>
+        <span class="accent-amber">Plan with context.</span>
       </h1>
       <p class="hero-sub">
-        FoodCast uses machine learning to help NGOs, CSR teams, and fundraisers
-        forecast donations, detect droughts, and time campaigns for maximum ROI.
+        FoodCast compares a naive baseline with XGBoost donation forecasts and provides
+        rule-based views of historical patterns. Treat every output as exploratory,
+        not as validated nonprofit performance or a campaign ROI estimate.
       </p>
       <div class="scroll-cue">
         <span>Scroll to explore</span>
@@ -212,12 +213,12 @@ def _render_landing():
         <div class="stat-label">Dashboard Pages</div>
       </div>
       <div>
-        <div class="stat-num" style="color:#00C897">∞</div>
-        <div class="stat-label">Forecast Horizon</div>
+        <div class="stat-num" style="color:#00C897">52</div>
+        <div class="stat-label">Maximum Forecast Periods</div>
       </div>
       <div>
-        <div class="stat-num" style="color:#FFC857">3</div>
-        <div class="stat-label">Core Evaluation Paths</div>
+        <div class="stat-num" style="color:#FFC857">2</div>
+        <div class="stat-label">Forecast Models Compared</div>
       </div>
     </div>
     """, unsafe_allow_html=True)
@@ -235,10 +236,10 @@ def _render_landing():
     # FEATURE CARDS — wrapped in a single div so nth-child stagger works
     features = [
         ("📈", "Donation Forecasting",   "Chronological baselines and XGBoost forecasts use explicitly documented lag features and holdouts."),
-        ("🚨", "Drought Alert System",   "Automatic Z-score detection flags donation dry spells before they hurt your campaigns."),
-        ("🎉", "Seasonal Intelligence",  "Festival spike detection & campaign calendar to maximise ROI during Diwali, Christmas, Holi & more."),
+        ("🚨", "Drought Alert System",   "Rule-based Z-score flags on historical monthly totals; not a future-donation forecast."),
+        ("🎉", "Seasonal Insights",      "Historical month-of-year comparisons and a static illustrative calendar; no ROI model."),
         ("👥", "Donor Count Trends",     "Aggregate count heuristics are clearly labelled and are not trained donor-churn predictions."),
-        ("🎯", "Campaign Rules Demo",     "A clearly disclosed synthetic-label exercise for directional campaign experimentation."),
+        ("🎯", "Synthetic Campaign Demo", "A clearly disclosed synthetic-label exercise for directional experimentation."),
         ("🏆", "Model Benchmarking",     "Compare a naive baseline and leakage-aware XGBoost using equivalent chronology."),
     ]
 

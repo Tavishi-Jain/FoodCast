@@ -16,7 +16,7 @@ from predict import preprocess_donations, predict_campaign_success
 
 
 def render():
-    page_header("🎯 Campaign Rules Demonstration",
+    page_header("🎯 Synthetic-data Campaign Demonstration",
                 "Synthetic-label directional exercise; not a calibrated campaign prediction")
 
     st.info(
@@ -34,7 +34,10 @@ def render():
         df             = preprocess_donations(st.session_state["df"])
         metrics        = summary_metrics(df)
         default_budget = float(metrics["avg_weekly"] * 4)
-        default_donors = float(metrics["total_donors"] / max(len(df) / 4, 1))
+        default_donors = (
+            float(metrics["total_donors"] / max(len(df) / 4, 1))
+            if metrics["total_donors"] is not None else 80.0
+        )
     else:
         default_budget = 50_000.0
         default_donors = 80.0

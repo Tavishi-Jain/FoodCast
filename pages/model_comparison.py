@@ -47,7 +47,7 @@ def _fmt(val):
 
 
 def render():
-    page_header("🏆 Model Comparison", "Benchmark all ML models side-by-side — find the best fit for your data")
+    page_header("🏆 Model Comparison", "Compare the last-value baseline with causal-feature XGBoost")
 
     if "df" not in st.session_state:
         st.warning("⚠️ No data loaded. Go to **Upload Dashboard** first.")
@@ -57,8 +57,8 @@ def render():
 
     if len(df) > ROW_WARN_THRESHOLD:
         st.warning(
-            f"⚠️ **Large dataset detected** — {len(df):,} rows. Running all 4 models may take "
-            "60–120 seconds on this hardware. Consider using a sampled subset for exploration."
+            f"⚠️ **Large dataset detected** — {len(df):,} rows. Rolling-origin XGBoost "
+            "evaluation may take longer on larger datasets."
         )
 
     st.info(

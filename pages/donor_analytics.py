@@ -23,13 +23,18 @@ def render():
         return
 
     df    = preprocess_donations(st.session_state["df"])
+    if "donors" not in df.columns:
+        st.info(
+            "Donor analytics are unavailable because this dataset has no donor-count column. "
+            "FoodCast does not infer donor counts from donation amounts."
+        )
+        return
+
     churn = predict_donor_churn(df)
 
     st.info(
-        "ℹ️ **Churn estimation method:** Month-over-month donor count changes "
-        f"({churn.get('method', 'heuristic')}). "
-        "For a trained classifier, replace `predict_donor_churn()` in `predict.py` "
-        "with a model trained on your labelled donor records."
+        "ℹ️ **Rule-based estimate, not a trained churn model:** month-over-month changes "
+        f"in the supplied donor counts ({churn.get('method', 'heuristic')})."
     )
 
     # ── KPI row ───────────────────────────────────
@@ -133,17 +138,14 @@ def render():
 
     st.markdown("---")
     st.markdown("#### 💡 Retention Recommendations")
+    st.caption("General suggestions only; FoodCast does not estimate their impact.")
     recs = [
-        ("Send personalised thank-you emails within 48h of each donation",
-         "Boosts repeat donation rate by ~20%"),
-        ("Launch re-engagement campaign targeting donors inactive for 60+ days",
-         f"~{churn['at_risk_donors']:,} donors qualify"),
-        ("Introduce recurring donation option with incentive",
-         "Recurring donors have 5× higher LTV"),
-        ("Monthly impact reports to existing donors",
-         "Increases donor retention by 15–25%"),
+        "Consider sending personalised thank-you messages after donations",
+        "Review whether lapsed-donor outreach fits your programme",
+        "Consider offering a recurring donation option",
+        "Share impact updates with donors",
     ]
-    for rec, impact in recs:
+    for rec in recs:
         st.markdown(f"""
         <div style="display:flex;align-items:flex-start;gap:12px;padding:12px 16px;
         background:rgba(255,255,255,0.03);border-radius:10px;margin-bottom:8px;
@@ -151,7 +153,6 @@ def render():
         <span style="color:#00C897;font-size:1.1rem">→</span>
         <div>
           <div style="font-weight:600;font-size:0.9rem">{rec}</div>
-          <div style="font-size:0.78rem;color:rgba(255,255,255,0.5);margin-top:2px">{impact}</div>
         </div>
         </div>
         """, unsafe_allow_html=True)

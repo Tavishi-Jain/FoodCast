@@ -13,13 +13,17 @@ from predict import preprocess_donations, detect_donation_droughts, aggregate_mo
 
 
 def render():
-    page_header("🚨 Drought Alert System", "Detect donation drops, red-flag periods, and download risk reports")
+    page_header("🚨 Drought Alert System", "Rule-based monthly Z-score alerts; not a machine-learning forecast")
 
     if "df" not in st.session_state:
         st.warning("⚠️ No data loaded. Go to **Upload Dashboard** first.")
         return
 
     df = preprocess_donations(st.session_state["df"])
+    st.info(
+        "Rule-based alert: monthly donation totals are flagged by their Z-score against "
+        "the dataset mean. This page does not train a model or forecast future donations."
+    )
 
     with st.sidebar:
         st.markdown("### ⚙️ Alert Settings")
