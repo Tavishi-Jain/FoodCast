@@ -181,6 +181,43 @@ def test_xgboost_rolling_origin_matches_identical_horizon():
     assert metrics["fold_count"] == 10
 
 
+def test_default_forecast_horizon_is_evaluable_on_bundled_data():
+    from pages.forecast import DEFAULT_FORECAST_HORIZON
+    from predict import forecast_xgboost
+
+    demo = pd.read_csv("data/sample_donations.csv", parse_dates=["date"])
+    _, metrics = forecast_xgboost(demo, horizon=DEFAULT_FORECAST_HORIZON, freq="W")
+
+    assert metrics["is_placeholder"] is False
+    assert metrics["eval"].startswith("rolling-origin holdout")
+
+
+@pytest.mark.parametrize("freq", ["2W", "ME"])
+def test_xgboost_forecasts_biweekly_and_monthly_demo_data(freq):
+    from predict import forecast_xgboost
+
+    demo = pd.read_csv("data/sample_donations.csv", parse_dates=["date"])
+    periodic = aggregate_donations(demo, freq)
+    assert not periodic["observation_missing"].any()
+
+    forecast, metrics = forecast_xgboost(demo, horizon=4, freq=freq)
+
+    assert len(forecast) == 4
+    assert metrics["is_placeholder"] is False
+    assert metrics["eval"].startswith("rolling-origin holdout")
+
+
+def test_model_comparison_keeps_naive_baseline_next_to_xgboost():
+    from predict import compare_all_models
+
+    demo = pd.read_csv("data/sample_donations.csv", parse_dates=["date"])
+    comparison = compare_all_models(demo, horizon=4, freq="W")
+
+    assert comparison["Model"].tolist() == ["Naive (last value)", "XGBoost"]
+    assert comparison["Fallback"].tolist() == [False, False]
+    assert comparison["RMSE"].notna().all()
+
+
 def test_artifact_save_load_and_prediction_compatibility():
     df = _series(30)
     with tempfile.TemporaryDirectory() as temp_dir:

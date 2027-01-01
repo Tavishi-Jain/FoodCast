@@ -8,8 +8,8 @@ FIXES APPLIED:
        metrics set to NaN so they are visually excluded from comparisons.
   [C2] Campaign predictor discloses synthetic training; magic-constant
        label replaced with a multi-feature scoring function.
-  [C3] Donor churn magic constant (/ 280) documented; heuristic is
-       explicitly named so callers can display it correctly.
+  [C3] Donor churn uses only supplied donor counts and is explicitly
+       labelled as a heuristic rather than a trained classifier.
   [W1] Metrics are now computed on a hold-out test split (last 20%)
        for ARIMA and XGBoost; Prophet uses cross-validation residuals.
   [W2] XGBoost multi-step lag/roll features updated correctly each step.
@@ -50,17 +50,6 @@ def preprocess_donations(df: pd.DataFrame) -> pd.DataFrame:
     df = df.copy()
     df["date"] = pd.to_datetime(df["date"])
     df = df.sort_values("date").reset_index(drop=True)
-
-    _AVG_DONATION_AMOUNT = 280
-    if "donors" not in df.columns:
-        df["donors"] = (df["amount"] / _AVG_DONATION_AMOUNT).clip(lower=1).astype(int)
-
-    if "campaign" not in df.columns:
-        df["campaign"] = "Default"
-    if "category" not in df.columns:
-        df["category"] = "General"
-    if "region" not in df.columns:
-        df["region"] = "All"
 
     df["week"]        = df["date"].dt.isocalendar().week.astype(int)
     df["month"]       = df["date"].dt.month
@@ -394,6 +383,14 @@ def predict_campaign_success(
 # ── Donor churn ───────────────────────────────────────────────────────────────
 
 def predict_donor_churn(df: pd.DataFrame) -> Dict[str, Any]:
+    if "donors" not in df.columns:
+        return {
+            "churn_rate": None,
+            "retention_rate": None,
+            "at_risk_donors": None,
+            "method": "unavailable — no donor-count column was supplied",
+        }
+
     monthly = aggregate_monthly(df)
     donors  = monthly["donors"].values
 
@@ -594,16 +591,15 @@ def _fallback_forecast(
 def _campaign_recommendations(prob: float, month: int, budget: float, hist_avg: float) -> list:
     recs = []
     if prob < 0.5:
-        recs.append("📅 Consider launching during Oct–Dec for festival season boost")
-        recs.append("💰 Increase campaign budget by at least 20% vs historical average")
+        recs.append("📅 Consider whether a festival-period launch fits your campaign")
+        recs.append("💰 Review the campaign budget against your historical average")
     if budget < hist_avg * 0.8:
-        recs.append("⚠️ Budget is below historical donation average — risk of underperformance")
+        recs.append("⚠️ Budget is below the historical donation average; review your assumptions")
     if month in [6, 7, 8]:
-        recs.append("☀️ Summer months historically see lower engagement — boost awareness spend")
+        recs.append("☀️ Review whether a summer launch needs additional outreach")
     if prob > 0.75:
-        recs.append("✅ Strong success indicators — focus on donor retention and upsell")
-        recs.append("📈 Scale ad spend — high ROI window predicted")
-    recs.append("📧 Personalised email outreach can improve conversion by 15–30%")
+        recs.append("✅ Synthetic scoring indicators are favorable; validate against actual outcomes")
+    recs.append("📧 Consider personalised outreach that fits your audience")
     return recs[:4]
 
 

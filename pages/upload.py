@@ -152,8 +152,8 @@ def render():
     c1, c2, c3, c4 = st.columns(4)
     cards = [
         (c1, "Total Raised", format_currency(metrics["total"]), "💰", ""),
-        (c2, "Total Donors", f'{int(metrics["total_donors"]):,}', "👥", ""),
-        (c3, "Avg per Donor", format_currency(metrics["avg_donation"]), "🎯", ""),
+        (c2, "Total Donors", "—" if metrics["total_donors"] is None else f'{int(metrics["total_donors"]):,}', "👥", ""),
+        (c3, "Avg per Donor", "—" if metrics["avg_donation"] is None else format_currency(metrics["avg_donation"]), "🎯", ""),
         (c4, "Peak Value", format_currency(metrics["peak_amount"]), "🚀", ""),
     ]
     for col, label, val, icon, delta in cards:

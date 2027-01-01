@@ -12,7 +12,10 @@ from predict import preprocess_donations, analyze_seasonal_spikes
 
 
 def render():
-    page_header("🎉 Seasonal Campaign Insights", "Festival spike detection, campaign ROI windows, and peak donation periods")
+    page_header(
+        "🎉 Seasonal Campaign Insights",
+        "Rule-based summaries of historical monthly donations; not a forecast or ROI estimate",
+    )
 
     if "df" not in st.session_state:
         st.warning("⚠️ No data loaded. Go to **Upload Dashboard** first.")
@@ -20,6 +23,11 @@ def render():
 
     df     = preprocess_donations(st.session_state["df"])
     spikes = analyze_seasonal_spikes(df)
+    st.info(
+        "Rule-based historical summary: a month is marked as a spike when its average "
+        "donation is more than 15% above the dataset mean. The campaign calendar is static; "
+        "FoodCast does not estimate campaign ROI."
+    )
 
     c1, c2, c3, c4 = st.columns(4)
     spike_list = spikes["spikes"]
@@ -27,7 +35,7 @@ def render():
         (c1, "Peak Month",      spikes.get("peak_month", "N/A"),         "🏆"),
         (c2, "Peak Uplift",     f"+{spikes.get('peak_uplift', 0):.1f}%",  "📈"),
         (c3, "Spike Periods",   str(len(spike_list)),                      "⚡"),
-        (c4, "Best ROI Window", spike_list[0]["festival"] if spike_list else "—", "💡"),
+        (c4, "Top Historical Spike", spike_list[0]["festival"] if spike_list else "—", "💡"),
     ]:
         with col:
             st.markdown(kpi_card_html(label, val, "", icon), unsafe_allow_html=True)
@@ -71,19 +79,19 @@ def render():
 
     st.markdown("---")
 
-    st.markdown("#### 💰 Campaign ROI Forecast by Season")
-    _roi_forecast_chart(df, spikes)
+    st.markdown("#### 💰 Historical Monthly Uplift vs Overall Average")
+    _historical_uplift_chart(df, spikes)
 
     st.markdown("---")
 
     st.markdown("#### 🗓️ Campaign Calendar Recommendations")
     calendar_tips = [
-        ("Q4 (Oct–Dec)", "Diwali + Christmas + Year-End",              "🔥 Highest ROI", "danger"),
-        ("Q1 (Jan–Mar)", "New Year + Holi + Budget Season",            "✅ Strong",       "success"),
-        ("Q2 (Apr–Jun)", "Baisakhi + Eid + Summer Giving",             "🟡 Moderate",     "warning"),
-        ("Q3 (Jul–Sep)", "Monsoon Aid + Independence Day + Navratri Prep", "📈 Building", "success"),
+        ("Q4 (Oct–Dec)", "Diwali + Christmas + Year-End"),
+        ("Q1 (Jan–Mar)", "New Year + Holi + Budget Season"),
+        ("Q2 (Apr–Jun)", "Baisakhi + Eid + Summer Giving"),
+        ("Q3 (Jul–Sep)", "Monsoon Aid + Independence Day + Navratri Prep"),
     ]
-    for quarter, events, rating, badge in calendar_tips:
+    for quarter, events in calendar_tips:
         st.markdown(f"""
         <div style="display:flex;justify-content:space-between;align-items:center;
                     padding:14px 18px;background:rgba(255,255,255,0.03);
@@ -92,7 +100,7 @@ def render():
             <div style="font-weight:700;font-size:0.95rem">{quarter}</div>
             <div style="font-size:0.78rem;color:rgba(255,255,255,0.5);margin-top:3px">{events}</div>
           </div>
-          <span class="alert-badge {badge}">{rating}</span>
+          <span class="alert-badge">Illustrative</span>
         </div>
         """, unsafe_allow_html=True)
 
@@ -126,7 +134,7 @@ def _monthly_spike_chart(df: pd.DataFrame, spikes: dict):
     st.plotly_chart(fig, use_container_width=True)
 
 
-def _roi_forecast_chart(df: pd.DataFrame, spikes: dict):
+def _historical_uplift_chart(df: pd.DataFrame, spikes: dict):
     avg_by_month = spikes["avg_by_month"]
     overall_mean = df["amount"].mean() or 1
     months       = list(range(1, 13))
@@ -141,7 +149,7 @@ def _roi_forecast_chart(df: pd.DataFrame, spikes: dict):
         text=[f"{r:+.0f}%" for r in roi_pct],
         textposition="outside",
         textfont=dict(color="#FFFFFF", size=10),
-        hovertemplate="<b>%{x}</b><br>ROI: %{y:+.1f}%<extra></extra>"
+        hovertemplate="<b>%{x}</b><br>Historical uplift: %{y:+.1f}%<extra></extra>"
     ))
     fig.add_hline(y=0, line=dict(color=MUTED, width=1))
     fig.update_layout(**BASE_LAYOUT, height=300)

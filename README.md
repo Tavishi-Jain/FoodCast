@@ -1,53 +1,69 @@
 # FoodCast
 
-FoodCast is a Streamlit application for exploring donation time series and producing
-calendar-based forecasts. It is an ML engineering demonstration, not a claim of
-production forecasting performance.
+FoodCast is a Streamlit application for exploring donation time series. It compares
+a last-value baseline with an XGBoost forecast and includes separate rule-based
+views for historical patterns. Its bundled CSV is a demo, not evidence of real
+nonprofit performance.
 
-## Forecasting methodology
+## Problem
 
-- The date and amount columns are required.
-- Data is sorted chronologically; same-date duplicate rows are collapsed by keeping
-  the last row. Distinct dates within an aggregation period are summed.
-- Optional weekly, bi-weekly, or monthly aggregation is explicit.
-- Missing periods are rejected rather than converted into zero donations.
-- Preprocessing and feature generation are separate from model training.
-- Training, rolling-origin evaluation, holdout prediction, and recursive inference
-  share `build_causal_feature_row()` and `build_causal_features()`.
-- XGBoost uses `t`, `lag1`, `lag4`, `roll4`, `roll12`, month, quarter, and festival
-  features derived only from prior observations.
-- The current target and future observations are not used as features.
-- The 74-row sample is split chronologically into 44 training, 15 validation,
-  and 15 holdout observations.
-- The validation set is used only to compare the last-value baseline and XGBoost.
-- The final holdout is not used for model selection.
-- Rolling-origin evaluation refits or retrains the model at each holdout origin
-  and compares both models over the identical observations and horizon.
-- Recursive multi-step forecasts use only previously observed or predicted history.
-- Forecast uncertainty intervals are unavailable and are not displayed.
+Fundraising teams may want to inspect donation history and compare a simple
+forecast with a machine-learning model. FoodCast provides an interactive,
+reproducible demonstration of that workflow; it is not a validated planning or
+campaign-ROI system.
 
-The implementation does not use shuffled splits or target-containing rolling features.
+## Features
 
-## Dataset limitations
+- Load the bundled demo CSV or upload a CSV and map its date and amount columns.
+- Review donation summaries and download forecast, drought, and model-comparison
+  CSV reports.
+- Forecast weekly, bi-weekly, or monthly totals with XGBoost; the default is four
+  periods so the bundled dataset can support the same horizon at each frequency.
+- Compare XGBoost with a last-value naive baseline on the same chronological
+  rolling-origin holdout.
+- View rule-based monthly Z-score alerts and historical month-of-year comparisons.
+- View donor-count heuristics only when donor counts are present in the data.
+- Try a campaign exercise whose Random Forest is trained on synthetic labels.
 
-The only bundled dataset is `data/sample_donations.csv`. It has 74 weekly records
-from 2023-01-01 through 2024-05-26. It contains no missing values or duplicate dates.
-The repository does not establish the original source or license for the sample.
-It should therefore be treated as an illustrative demo dataset, not as evidence of
-real NGO outcomes.
+The rule-based pages are not machine-learning forecasts. The campaign exercise is
+not trained on observed campaign outcomes. The app labels these limitations in
+the relevant pages.
 
-The 74-row sample is too small for confident seasonal or multi-year model claims.
-Seasonal-naive periods are not used unless enough historical cycles are available.
+## Architecture
 
-## Installation
+```mermaid
+flowchart TD
+    User --> UI["Streamlit UI: app.py"]
+    CSV["Uploaded CSV or bundled demo"] --> UI
+    UI --> Upload["Upload and column mapping"]
+    UI --> Forecast["Forecast and model comparison pages"]
+    Forecast --> Predict["predict.py"]
+    Predict --> Validate["forecasting.py: validation and aggregation"]
+    Validate --> Features["Causal lag and calendar features"]
+    Features --> XGB["XGBoost"]
+    Validate --> Naive["Last-value naive baseline"]
+    XGB --> Evaluation["Chronological rolling-origin evaluation"]
+    Naive --> Evaluation
+    UI --> Rules["Drought, seasonal, and donor-count rules"]
+    UI --> Campaign["Synthetic-label campaign exercise"]
+    Training["train_model.py"] --> Features
+    Training --> Artifacts["Local model artifacts"]
+```
 
-Use Python 3.11 for the Docker-compatible environment.
+`app.py` routes between Streamlit pages. `predict.py` coordinates forecasting
+and the rule-based demonstrations; `forecasting.py` validates and aggregates
+records, builds causal features, evaluates the naive and XGBoost models, and
+checks model artifacts. `train_model.py` can independently train and evaluate
+the XGBoost model. The application does not connect to a CRM or external data API.
+
+## Setup
+
+The pinned environment targets Python 3.11.
 
 ```bash
 python3.11 -m venv .venv
 source .venv/bin/activate
-python -m pip install -r requirements.txt
-python -m pip check
+python -m pip install --require-hashes -r requirements.lock
 ```
 
 On Windows PowerShell:
@@ -55,128 +71,114 @@ On Windows PowerShell:
 ```powershell
 py -3.11 -m venv .venv
 .\\.venv\\Scripts\\Activate.ps1
-python -m pip install -r requirements.txt
-python -m pip check
+python -m pip install --require-hashes -r requirements.lock
 ```
 
-`requirements.txt` pins the direct Python dependencies. Artifacts also record
-exact Python, XGBoost, pandas, NumPy, and joblib versions; loading requires those
-runtime versions to match the artifact metadata.
-
-## Run
+Run the app:
 
 ```bash
 streamlit run app.py
 ```
 
-Docker:
+Docker builds install from the same hashed lock file:
 
 ```bash
 docker build -t foodcast .
 docker run --rm -p 7860:7860 foodcast
 ```
 
+`requirements.txt` lists the direct pinned dependencies. `requirements.lock`
+pins their transitive dependencies and hashes. To update dependencies, edit the
+direct requirements and regenerate the lock with:
+
+```bash
+uv pip compile requirements.txt --python-version 3.11 --universal --generate-hashes --output-file requirements.lock
+```
+
+The current app requires no environment variables; `.env.example` documents
+that no keys are configured.
+
+## Usage
+
+Start FoodCast, then load the demo dataset or upload a CSV with date and amount
+columns. The upload page allows column mapping; donor counts and categorical
+columns are optional. Missing donor counts are shown as unavailable rather than
+being inferred from donation amounts.
+
+On **Donation Forecast**, choose a frequency and forecast horizon. The default is
+four periods because the bundled sample's chronological holdout is too short for
+a sixteen-period evaluation at every frequency. More history is needed for
+longer horizons. A failed or under-sized evaluation is identified as a fallback;
+it is not shown as a trained XGBoost result.
+
+On **Model Comparison**, the naive baseline remains visible next to XGBoost.
+Seasonal summaries, drought alerts, donor-count trends, and the campaign
+demonstration include disclosures describing their methods and data.
+
+The CSV must contain valid date and positive amount observations. Same-date
+duplicates are collapsed by keeping the last row. Empty aggregation periods are
+not silently converted to zero donations; they are rejected for forecasting.
+
 ## Tests
 
+Install from the lock file, check dependencies, and run the test suite:
+
 ```bash
-python -m pytest -q
-python -m compileall -q app.py predict.py forecasting.py train_model.py pages utils tests
+python -m pip install --require-hashes -r requirements.lock
 python -m pip check
+python -m pytest -q
 ```
 
-Tests cover data validation, chronological splitting, causal feature generation,
-training/inference parity, naive horizons, missing-date policy, artifact
-compatibility, metric handling, and rolling-origin XGBoost behavior.
+GitHub Actions runs the same locked installation and test suite on pushes and
+pull requests.
 
-## Independent training and evaluation
+## Measured results
 
-The original bundled dataset can be evaluated without Streamlit:
+The bundled CSV contains 74 weekly records dated 2023-01-01 through 2024-05-26.
+After aggregation, the observed period counts and chronological splits were:
 
-```bash
-python train_model.py --data data/sample_donations.csv --freq W --horizon 1
-python train_model.py --data data/sample_donations.csv --freq W --horizon 12
-```
-
-The command reports validation and holdout metrics, prints split boundaries,
-and writes a compatible XGBoost artifact and metadata:
-
-- `artifacts/foodcast_xgboost.joblib`
-- `artifacts/foodcast_xgboost.json`
-- `artifacts/foodcast_xgboost.manifest.json`
-
-Artifacts are generated local outputs and ignored by Git; do not commit the
-environment-sensitive model binary or its generated metadata/manifest. The
-training command can recreate them from the bundled CSV. Metadata records model
-identity/version, exact library/runtime versions, training-data fingerprint,
-feature names/order/schema, aggregation policy, training date range/configuration,
-split date boundaries, frequency/horizon, evaluation methodology/metrics, and
-training timestamp. The manifest contains SHA-256 checksums for the model and
-metadata to detect incomplete or corrupted files.
-
-The dataset fingerprint is SHA-256 over canonical validated date/amount records
-after duplicate-date handling and requested aggregation, together with the
-frequency, aggregation policy, and feature-schema version. File names, row count,
-and horizon alone are not used as identity. The loader rejects artifacts with a
-different fingerprint, frequency, horizon, feature schema, model identity,
-runtime versions, or invalid manifest.
-
-The Streamlit app only reuses an artifact that passes all compatibility checks
-for the active dataset. If an artifact is missing or incompatible, FoodCast
-reports rejection and trains for the current dataset when sufficient records
-exist; it never serves a bundled-sample model for another uploaded dataset.
-Displayed evaluation metrics are recomputed for the active dataset under the
-current chronological rolling-origin evaluation.
-
-For the one-step weekly holdout, independent rolling-origin reproduction produced:
-
-| Model | RMSE | MAE | MAPE |
+| Frequency | Periods | Train / validation / holdout | Four-period holdout origins |
 |---|---:|---:|---:|
-| Naive last value | ₹2,715.76 | ₹2,593.33 | 6.1762% |
-| XGBoost | ₹3,482.89 | ₹2,694.97 | 6.2043% |
+| Weekly | 74 | 44 / 15 / 15 | 12 |
+| Bi-weekly | 38 | 23 / 8 / 7 | 4 |
+| Monthly | 17 | 10 / 3 / 4 | 1 |
 
-The naive baseline outperformed XGBoost on this 15-observation holdout.
-The 74-row sample is too small for a robust multi-year generalization claim.
+The following metrics were produced by the locked Python environment using
+four-period rolling-origin holdouts on the bundled dataset. RMSE and MAE use the
+CSV's amount units; MAPE is a percentage. The CSV does not specify a currency.
 
-At the maximum default display horizon of 12 weekly periods, the four available
-12-step holdout origins produced:
+| Frequency | Model | RMSE | MAE | MAPE |
+|---|---|---:|---:|---:|
+| Weekly | Naive baseline | 6,055.82 | 4,804.17 | 11.05% |
+| Weekly | XGBoost | 6,225.17 | 4,726.67 | 10.57% |
+| Bi-weekly | Naive baseline | 22,227.28 | 18,268.75 | 23.38% |
+| Bi-weekly | XGBoost | 23,089.68 | 19,282.30 | 23.81% |
+| Monthly | Naive baseline | 39,570.25 | 38,850.00 | 22.58% |
+| Monthly | XGBoost | 33,169.21 | 25,140.82 | 17.67% |
 
-| Model | RMSE | MAE | MAPE |
-|---|---:|---:|---:|
-| Naive last value | ₹14,623.24 | ₹13,404.17 | 29.1876% |
-| XGBoost | ₹13,821.94 | ₹11,887.04 | 25.7652% |
+These are measurements on the bundled demo only, not estimates of future
+performance. The monthly result uses one holdout origin and the bi-weekly result
+uses four; neither supports a reliable generalization claim. A clean Windows
+Python 3.11.16 environment installed the lock-selected dependencies with hash
+checking, passed dependency validation, and passed all 34 tests in the complete
+test suite. A Docker image build was not verified because the Docker Desktop
+Linux daemon was unavailable.
 
-This longer-horizon result has only four rolling origins and must not be
-interpreted as robust evidence. It should be used only to compare the explicit
-selected horizon; one-step and 12-step evaluation results are not interchangeable.
+## Limitations
 
-## Model comparison
-
-The app compares a last-value baseline against causal-feature XGBoost. ARIMA,
-Prophet, and a neural model are not reported as trained models unless a genuine
-implementation and compatible dependency are available. The campaign predictor
-is an explicitly synthetic rules exercise, not a calibrated real-campaign model.
-The donor-churn module is aggregate-count heuristic analysis, not a trained
-donor-level classifier.
-
-## Verification environment
-
-The current implementation was tested on the available Python 3.14.5 environment;
-the complete test suite, compilation, training/evaluation for horizons 1 and 12,
-artifact save/load/inference, Streamlit health check, and `pip check` passed there.
-Python 3.11 was not installed in that environment, so the pinned dependency set
-has not been verified under the documented Python 3.11 runtime. Docker CLI was
-available, but the Docker Desktop Linux daemon was unavailable, so no image build
-or container health check is claimed.
-
-## Known limitations
-
-- Uploaded CSV quality and cadence are the user's responsibility.
-- Same-date duplicates keep the final sorted row; this policy may discard
-  earlier same-date values. Missing periods are rejected rather than filled with
-  zero, because absence of a record does not establish zero activity.
-- The bundled data may not represent a real organization or currency domain.
-- Model comparison does not establish out-of-sample generalization on unseen
-  organizations or future years.
-- The original source and license for the bundled sample cannot be verified.
-- No authentication, privacy controls, or CRM integration is included.
-- Do not upload sensitive donor records to a public demo instance.
+- The sample's original source and license could not be verified. Treat it as
+  illustrative demo data, not observed NGO performance.
+- The sample has too little holdout history for a sixteen-period forecast at any
+  frequency. At the four-period default, the monthly evaluation has only one
+  rolling origin.
+- XGBoost metrics are dataset- and horizon-specific; the app does not establish
+  performance on other organizations or future years.
+- Seasonal pages summarize past donation patterns and show a static illustrative
+  calendar. They do not estimate campaign ROI.
+- Drought alerts are monthly Z-score rules, not predictions of future droughts.
+- Donor trends and churn are aggregate-count heuristics, not trained
+  donor-level predictions. Donor metrics are unavailable if counts are omitted.
+- The campaign exercise uses synthetic training labels and is not calibrated
+  against actual campaign outcomes.
+- The app has no authentication, privacy controls, or CRM integration. Do not
+  upload sensitive donor records to a public deployment.
