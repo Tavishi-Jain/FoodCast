@@ -5,6 +5,9 @@ a last-value baseline with an XGBoost forecast and includes separate rule-based
 views for historical patterns. Its bundled CSV is a demo, not evidence of real
 nonprofit performance.
 
+See the [project report](docs/PROJECT_REPORT.md) for the architecture, data
+handling, evidence review, known failure cases, and open questions.
+
 ## Problem
 
 Fundraising teams may want to inspect donation history and compare a simple
